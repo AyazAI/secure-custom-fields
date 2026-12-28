@@ -1098,4 +1098,162 @@ class Test_ACF_Field_Group_Functions extends BaseTestCase {
 		// Clean up.
 		wp_delete_post( $post_id, true );
 	}
+
+	// =========================================================================
+	// SECTION 18: Backslashes in Settings
+	// =========================================================================
+
+	/**
+	 * Returns a repeater, a group and a flexible content field, each with a sub field, and a date field.
+	 * All of them have backslashes in their settings.
+	 *
+	 * @return array
+	 */
+	private function get_fields_with_backslashes() {
+		// The hooks of a field type are missing when its class was loaded by an earlier test.
+		foreach ( array(
+			'repeater'         => 'acf_field_repeater',
+			'group'            => 'acf_field__group',
+			'flexible_content' => 'acf_field_flexible_content',
+		) as $type => $class ) {
+			if ( ! class_exists( $class ) ) {
+				acf_include( 'includes/fields/class-acf-field-' . str_replace( '_', '-', $type ) . '.php' );
+			}
+			if ( ! has_filter( "acf/duplicate_field/type={$type}" ) ) {
+				acf_register_field_type( $class );
+			}
+		}
+
+		$sub_field = array(
+			'label'        => 'Code \d',
+			'name'         => 'code',
+			'type'         => 'text',
+			'instructions' => '^\d+$',
+		);
+
+		return array(
+			array(
+				'key'           => 'field_slash_date',
+				'label'         => 'Date \d',
+				'name'          => 'date',
+				'type'          => 'date_time_picker',
+				'instructions'  => '^\d+$',
+				'return_format' => 'j F Y \a\t H:i',
+			),
+			array(
+				'key'          => 'field_slash_repeater',
+				'label'        => 'Repeater \d',
+				'name'         => 'repeater',
+				'type'         => 'repeater',
+				'instructions' => '^\d+$',
+				'sub_fields'   => array( array_merge( $sub_field, array( 'key' => 'field_slash_repeater_sub' ) ) ),
+			),
+			array(
+				'key'          => 'field_slash_group',
+				'label'        => 'Group \d',
+				'name'         => 'group',
+				'type'         => 'group',
+				'instructions' => '^\d+$',
+				'sub_fields'   => array( array_merge( $sub_field, array( 'key' => 'field_slash_group_sub' ) ) ),
+			),
+			array(
+				'key'          => 'field_slash_flexible',
+				'label'        => 'Flexible \d',
+				'name'         => 'flexible',
+				'type'         => 'flexible_content',
+				'instructions' => '^\d+$',
+				'layouts'      => array(
+					'layout_slash' => array(
+						'key'        => 'layout_slash',
+						'name'       => 'layout',
+						'label'      => 'Layout \d',
+						'sub_fields' => array( array_merge( $sub_field, array( 'key' => 'field_slash_flexible_sub' ) ) ),
+					),
+				),
+			),
+		);
+	}
+
+	/**
+	 * Runs a callback and returns the fields it saves.
+	 *
+	 * @param callable $callback The callback.
+	 * @return array
+	 */
+	private function get_saved_fields( $callback ) {
+		$saved = array();
+		$spy   = static function ( $field ) use ( &$saved ) {
+			$saved[] = $field;
+		};
+
+		add_action( 'acf/updated_field', $spy );
+		$callback();
+		remove_action( 'acf/updated_field', $spy );
+
+		return $saved;
+	}
+
+	/**
+	 * Asserts that saved fields still have the backslashes of get_fields_with_backslashes().
+	 *
+	 * @param array $saved The saved fields.
+	 */
+	private function assert_fields_keep_backslashes( $saved ) {
+		$this->assertNotEmpty( $saved );
+		foreach ( $saved as $field ) {
+			$this->assertStringEndsWith( ' \d', $field['label'] );
+			$this->assertSame( '^\d+$', $field['instructions'] );
+			if ( 'date_time_picker' === $field['type'] ) {
+				$this->assertSame( 'j F Y \a\t H:i', $field['return_format'] );
+			}
+			if ( 'flexible_content' === $field['type'] ) {
+				$this->assertSame( 'Layout \d', current( $field['layouts'] )['label'] );
+			}
+		}
+	}
+
+	/**
+	 * Test acf_import_field_group keeps backslashes in the settings.
+	 */
+	public function test_acf_import_field_group_keeps_backslashes() {
+		$group = null;
+		$saved = $this->get_saved_fields(
+			function () use ( &$group ) {
+				$group = acf_import_field_group(
+					array(
+						'key'         => 'group_slash',
+						'title'       => 'Group \d',
+						'description' => 'C:\new',
+						'fields'      => $this->get_fields_with_backslashes(),
+					)
+				);
+			}
+		);
+
+		$this->assertSame( 'Group \d', $group['title'] );
+		$this->assertSame( 'C:\new', $group['description'] );
+		$this->assertCount( 7, $saved );
+		$this->assert_fields_keep_backslashes( $saved );
+	}
+
+	/**
+	 * Test acf_duplicate_field keeps backslashes in the settings of fields and their sub fields.
+	 */
+	public function test_acf_duplicate_field_keeps_backslashes() {
+		foreach ( $this->get_fields_with_backslashes() as $field ) {
+			acf_add_local_fields( array( array_merge( $field, array( 'parent' => 'group_slash_local' ) ) ) );
+			$saved = $this->get_saved_fields(
+				static function () use ( $field ) {
+					acf_duplicate_field( $field['key'] );
+				}
+			);
+			$types = wp_list_pluck( $saved, 'type' );
+			$this->assertContains( $field['type'], $types );
+			if ( 'date_time_picker' !== $field['type'] ) {
+				$this->assertContains( 'text', $types, 'The sub field should be duplicated too' );
+			}
+			$this->assert_fields_keep_backslashes( $saved );
+			acf_remove_local_field( $field['key'] );
+		}
+	}
 }

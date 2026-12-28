@@ -834,7 +834,8 @@ if ( ! class_exists( 'ACF_Internal_Post_Type' ) ) {
 				);
 			}
 
-			$post = $this->update_post( $post );
+			// The settings are already unslashed, and update_post() unslashes them again.
+			$post = $this->update_post( wp_slash( $post ) );
 
 			/**
 			 * Fires immediately after an ACF post has been duplicated.
@@ -868,7 +869,7 @@ if ( ! class_exists( 'ACF_Internal_Post_Type' ) ) {
 			}
 
 			$post['active'] = (bool) $activate;
-			$updated_post   = $this->update_post( $post );
+			$updated_post   = $this->update_post( wp_slash( $post ) ); // Unslashed again by update_post().
 
 			/**
 			 * Fires immediately after an ACF post has been made active/inactive.
@@ -1009,8 +1010,8 @@ if ( ! class_exists( 'ACF_Internal_Post_Type' ) ) {
 			// Prepare post for import (modifies settings).
 			$post = $this->prepare_post_for_import( $post );
 
-			// Save field group.
-			$post = $this->update_post( $post );
+			// Save the post. The settings are already unslashed, and update_post() unslashes them again.
+			$post = $this->update_post( wp_slash( $post ) );
 
 			// Enable filters again.
 			acf_enable_filters( $filters );

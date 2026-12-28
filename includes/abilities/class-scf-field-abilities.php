@@ -704,7 +704,7 @@ if ( ! class_exists( 'SCF_Field_Abilities' ) ) :
 				);
 			}
 
-			$field = $this->manager()->update_post( $input );
+			$field = $this->manager()->update_post( wp_slash( $input ) ); // Unslashed again when saved.
 			if ( ! $field ) {
 				return new WP_Error(
 					'create_failed',
@@ -730,7 +730,7 @@ if ( ! class_exists( 'SCF_Field_Abilities' ) ) :
 
 			// Merge with existing data.
 			$updated_data = array_merge( $existing, $input );
-			$field        = $this->manager()->update_post( $updated_data );
+			$field        = $this->manager()->update_post( wp_slash( $updated_data ) ); // Unslashed again when saved.
 
 			if ( ! $field ) {
 				return new WP_Error(

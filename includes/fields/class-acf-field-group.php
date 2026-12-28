@@ -491,7 +491,7 @@ if ( ! class_exists( 'acf_field__group' ) ) :
 			$sub_fields = acf_extract_var( $field, 'sub_fields' );
 
 			// save field to get ID
-			$field = acf_update_field( $field );
+			$field = acf_update_field( wp_slash( $field ) ); // Unslashed again by acf_update_field().
 
 			// duplicate sub fields
 			acf_duplicate_fields( $sub_fields, $field['ID'] );

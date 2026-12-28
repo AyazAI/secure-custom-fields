@@ -355,4 +355,46 @@ class Test_ACF_Internal_Post_Type extends BaseTestCase {
 		$this->assertIsArray( $this->post_type->get_post( $this->post_type_id ), 'A valid post should still load once the filter is removed' );
 		acf_get_store( $this->post_type->store )->reset();
 	}
+
+	/**
+	 * Test that importing, duplicating and deactivating a post keeps backslashes in its settings.
+	 */
+	public function test_stored_settings_keep_backslashes() {
+		$imported = $this->post_type->import_post(
+			array(
+				'key'         => 'post_type_slash',
+				'title'       => 'Title \d',
+				'post_type'   => 'slash',
+				'description' => 'C:\new',
+			)
+		);
+		$this->assertSame( 'Title \d', $imported['title'] );
+		$this->assertSame( 'C:\new', $imported['description'] );
+
+		$load  = static function ( $post ) {
+			$post['title']       = 'Title \d';
+			$post['description'] = 'C:\new';
+			return $post;
+		};
+		$saved = array();
+		$spy   = static function ( $post ) use ( &$saved ) {
+			$saved[] = $post;
+		};
+		acf_get_store( $this->post_type->store )->reset();
+		add_filter( 'acf/load_post_type', $load );
+		add_action( 'acf/update_post_type', $spy );
+
+		$this->post_type->duplicate_post( $imported['ID'] );
+		$this->post_type->update_post_active_status( $imported['ID'], false );
+
+		remove_filter( 'acf/load_post_type', $load );
+		remove_action( 'acf/update_post_type', $spy );
+		acf_get_store( $this->post_type->store )->reset();
+
+		$this->assertCount( 2, $saved );
+		$this->assertStringStartsWith( 'Title \d', $saved[0]['title'] );
+		$this->assertSame( 'C:\new', $saved[0]['description'] );
+		$this->assertFalse( $saved[1]['active'] );
+		$this->assertSame( 'C:\new', $saved[1]['description'] );
+	}
 }

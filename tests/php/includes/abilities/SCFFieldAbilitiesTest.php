@@ -642,4 +642,28 @@ class SCFFieldAbilitiesTest extends BaseTestCase {
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertEquals( 'parent_not_found', $result->get_error_code() );
 	}
+
+	/**
+	 * Test that creating and updating a field passes slashed settings on, as saving unslashes them.
+	 */
+	public function test_create_and_update_callbacks_pass_slashed_settings() {
+		$settings = array(
+			'key'         => 'field_slash',
+			'parent'      => 123,
+			'description' => 'C:\new',
+		);
+
+		$mock = $this->inject_mock_manager( array( 'get_post' => false ) );
+		$mock->expects( $this->once() )->method( 'update_post' )->with( wp_slash( $settings ) )->willReturn( $settings );
+		$this->assertSame( $settings, $this->abilities->create_callback( $settings ) );
+
+		$existing = array_merge( $settings, array( 'ID' => 456 ) );
+		$input    = array(
+			'ID'    => 456,
+			'label' => 'Code \d',
+		);
+		$mock     = $this->inject_mock_manager( array( 'get_post' => $existing ) );
+		$mock->expects( $this->once() )->method( 'update_post' )->with( wp_slash( array_merge( $existing, $input ) ) )->willReturn( $existing );
+		$this->assertSame( $existing, $this->abilities->update_callback( $input ) );
+	}
 }
